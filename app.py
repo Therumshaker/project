@@ -1,8 +1,6 @@
-#!/usr/bin/env python3
 """
-Uchilishte - prosta shkolna sistema s vgraden chatbot.
-Bez nuzhda ot instalirane na nishto (samo Python 3.8+).
-Danni se pazyat v school_data.json
+Uchilishte - Streamlit versiya s chatbot.
+Startirane:  streamlit run streamlit_app.py
 """
 
 import json
@@ -10,8 +8,12 @@ import os
 import random
 from datetime import datetime
 
+import streamlit as st
+
 DATA_FILE = "school_data.json"
 DAYS = ["ponedelnik", "vtornik", "sryada", "chetvartak", "petak"]
+
+st.set_page_config(page_title="Uchilishte", page_icon="🏫", layout="wide")
 
 
 # ---------------------------------------------------------------- DANNI
@@ -41,24 +43,33 @@ def default_data():
 
 def load():
     if os.path.exists(DATA_FILE):
-        with open(DATA_FILE, encoding="utf-8") as f:
-            return json.load(f)
+        try:
+            with open(DATA_FILE, encoding="utf-8") as f:
+                return json.load(f)
+        except (json.JSONDecodeError, OSError):
+            pass
     return default_data()
 
 
 def save(data):
-    with open(DATA_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    try:
+        with open(DATA_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except OSError:
+        pass
 
 
-# ---------------------------------------------------------------- POMOSHTNI
 def average(grades):
     flat = [g for lst in grades.values() for g in lst]
     return sum(flat) / len(flat) if flat else 0.0
 
 
+# ---------------------------------------------------------------- CHATBOT
+def has(text, *words):
+    return any(w in text for w in words)
+
+
 def find_student(data, text):
-    text = text.lower()
     for name in data["students"]:
         if name.lower() in text:
             return name
@@ -66,7 +77,6 @@ def find_student(data, text):
 
 
 def find_subject(data, text):
-    text = text.lower()
     for s in data["subjects"]:
         if s.lower() in text:
             return s
@@ -74,7 +84,6 @@ def find_subject(data, text):
 
 
 def find_day(text):
-    text = text.lower()
     aliases = {
         "ponedelnik": ["ponedelnik", "monday"],
         "vtornik": ["vtornik", "tuesday"],
@@ -88,16 +97,6 @@ def find_day(text):
     return None
 
 
-def today_key():
-    idx = datetime.now().weekday()
-    return DAYS[idx] if idx < 5 else None
-
-
-# ---------------------------------------------------------------- CHATBOT
-def has(text, *words):
-    return any(w in text for w in words)
-
-
 def bot_reply(data, text):
     t = text.lower().strip()
     student = find_student(data, t)
@@ -109,29 +108,29 @@ def bot_reply(data, text):
                               "Zdravei! Pitai me za ocenki, programa ili uchiteli."])
 
     if has(t, "pomosht", "help", "kakvo mozhesh", "kakvo umeesh"):
-        return ("Moga da otgovarya na vaprosi za:\n"
-                "  - programa:  'kakvo ima v ponedelnik?' / 'programa dnes'\n"
-                "  - ocenki:    'ocenkite na Ivan' / 'sreden uspeh na Maria'\n"
-                "  - uchiteli:  'koj vodi matematika?'\n"
-                "  - predmeti:  'koi predmeti imame?'\n"
-                "  - klasiraneto: 'koj e nai-dobar?'\n"
-                "  - ucheniczi: 'koi sa uchenicite?'")
+        return ("Moga da otgovarya na vaprosi za:\n\n"
+                "- **programa:** `kakvo ima v ponedelnik?` / `programa dnes`\n"
+                "- **ocenki:** `ocenkite na Ivan` / `sreden uspeh na Maria`\n"
+                "- **uchiteli:** `koj vodi matematika?`\n"
+                "- **predmeti:** `koi predmeti imame?`\n"
+                "- **klasirane:** `koj e nai-dobar?`\n"
+                "- **ucheniczi:** `koi sa uchenicite?`")
 
     if has(t, "dnes", "today") and not day:
-        d = today_key()
-        if not d:
+        idx = datetime.now().weekday()
+        if idx >= 5:
             return "Dnes e pochiven den - nyama uroci!"
-        day = d
+        day = DAYS[idx]
 
     if has(t, "programa", "uroci", "ima v", "schedule", "kakvo ima") or (day and not student):
         if day:
-            return f"Programa za {day}: " + ", ".join(data["schedule"][day])
+            return f"Programa za **{day}**: " + ", ".join(data["schedule"][day])
         return "Za koi den? (ponedelnik - petak)"
 
     if has(t, "uchitel", "koj vodi", "prepodavatel", "teacher"):
         if subject:
-            return f"{subject} se vodi ot {data['teachers'].get(subject, 'neizvesten')}."
-        return "Uchiteli: " + "; ".join(f"{s} - {u}" for s, u in data["teachers"].items())
+            return f"**{subject}** se vodi ot {data['teachers'].get(subject, 'neizvesten')}."
+        return "Uchiteli:\n\n" + "\n".join(f"- {s}: {u}" for s, u in data["teachers"].items())
 
     if has(t, "predmet", "subjects"):
         return "Predmeti: " + ", ".join(data["subjects"])
@@ -140,118 +139,126 @@ def bot_reply(data, text):
         if not data["students"]:
             return "Oshte nyama ucheniczi."
         best = max(data["students"], key=lambda n: average(data["students"][n]["grades"]))
-        return f"Nai-visok uspeh ima {best}: {average(data['students'][best]['grades']):.2f}"
+        return f"Nai-visok uspeh ima **{best}**: {average(data['students'][best]['grades']):.2f}"
 
     if student and has(t, "uspeh", "sreden", "average"):
-        return f"Sredniyat uspeh na {student} e {average(data['students'][student]['grades']):.2f}"
+        return f"Sredniyat uspeh na **{student}** e {average(data['students'][student]['grades']):.2f}"
 
-    if student and has(t, "ocenk", "grades", "belezhk", "bel"):
+    if student and has(t, "ocenk", "grades", "belezhk"):
         g = data["students"][student]["grades"]
         if not g:
             return f"{student} oshte nyama ocenki."
         if subject:
             return f"{student} po {subject}: {g.get(subject, 'nyama ocenki')}"
-        return f"Ocenkite na {student}:\n" + "\n".join(f"  {s}: {v}" for s, v in g.items())
+        return f"Ocenkite na **{student}**:\n\n" + "\n".join(f"- {s}: {v}" for s, v in g.items())
 
     if student:
         info = data["students"][student]
-        return f"{student} e ot klas {info['class']} i ima uspeh {average(info['grades']):.2f}."
+        return f"**{student}** e ot klas {info['class']} i ima uspeh {average(info['grades']):.2f}."
 
     if has(t, "ucheni", "students", "klas"):
         if not data["students"]:
             return "Oshte nyama ucheniczi."
         return "Ucheniczi: " + ", ".join(f"{n} ({i['class']})" for n, i in data["students"].items())
 
-    if has(t, "chao", "nasreshta", "bye", "exit", "izhod"):
-        return "BYE"
+    if has(t, "chao", "nasreshta", "bye"):
+        return "Chao! Uspeh v uchilishte! 👋"
 
     return random.choice(["Ne razbrah. Napishi 'pomosht' za primeri.",
-                          "Hmm, ne sam siguren. Opitai pak s drugi dumi ili napishi 'pomosht'."])
+                          "Hmm, ne sam siguren. Opitai s drugi dumi ili napishi 'pomosht'."])
 
 
-def chatbot(data):
-    print("\n=== Uchilishten chatbot === (napishi 'chao' za izhod, 'pomosht' za pomosht)")
-    while True:
-        text = input("Ti: ").strip()
-        if not text:
-            continue
-        reply = bot_reply(data, text)
-        if reply == "BYE":
-            print("Bot: Chao! Uspeh v uchilishte!")
-            break
-        print("Bot:", reply)
+# ---------------------------------------------------------------- SUSTOYANIE
+if "data" not in st.session_state:
+    st.session_state.data = load()
+if "messages" not in st.session_state:
+    st.session_state.messages = [
+        {"role": "assistant", "content": "Zdravej! Az sum uchilishtniyat asistent. Napishi `pomosht`, za da vidish kakvo moga."}
+    ]
 
+data = st.session_state.data
 
-# ---------------------------------------------------------------- MENYU
-def add_student(data):
-    name = input("Ime na uchenika: ").strip()
-    if not name or name in data["students"]:
-        print("Nevalidno ili veche syshtestvuva.")
-        return
-    klas = input("Klas (napr. 8A): ").strip() or "?"
-    data["students"][name] = {"class": klas, "grades": {}}
-    save(data)
-    print("Dobaven.")
+# ---------------------------------------------------------------- UI
+st.title("🏫 Uchilishte")
+tab_chat, tab_students, tab_grades, tab_schedule = st.tabs(
+    ["💬 Chatbot", "👨‍🎓 Ucheniczi", "📝 Ocenki", "📅 Programa"]
+)
 
+# --- Chatbot
+with tab_chat:
+    for m in st.session_state.messages:
+        with st.chat_message(m["role"]):
+            st.markdown(m["content"])
 
-def add_grade(data):
-    name = input("Ime na uchenika: ").strip()
-    if name not in data["students"]:
-        print("Nyama takyv uchenik.")
-        return
-    print("Predmeti:", ", ".join(data["subjects"]))
-    subj = input("Predmet: ").strip()
-    if subj not in data["subjects"]:
-        print("Nyama takyv predmet.")
-        return
-    try:
-        grade = int(input("Ocenka (2-6): "))
-        if not 2 <= grade <= 6:
-            raise ValueError
-    except ValueError:
-        print("Ocenkata trqbva da e ot 2 do 6.")
-        return
-    data["students"][name]["grades"].setdefault(subj, []).append(grade)
-    save(data)
-    print("Ocenkata e zapisana.")
+    if prompt := st.chat_input("Napishi vapros..."):
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        st.session_state.messages.append({"role": "assistant", "content": bot_reply(data, prompt)})
+        st.rerun()
 
+    if st.button("Izchisti chata"):
+        st.session_state.messages = st.session_state.messages[:1]
+        st.rerun()
 
-def list_students(data):
-    print("\n--- Ucheniczi ---")
-    for n, i in data["students"].items():
-        print(f"{n:15} klas {i['class']:4} uspeh {average(i['grades']):.2f}")
+# --- Ucheniczi
+with tab_students:
+    st.subheader("Spisak")
+    rows = [
+        {"Ime": n, "Klas": i["class"], "Sreden uspeh": round(average(i["grades"]), 2)}
+        for n, i in data["students"].items()
+    ]
+    st.dataframe(rows, use_container_width=True)
 
+    st.subheader("Dobavi uchenik")
+    with st.form("add_student", clear_on_submit=True):
+        name = st.text_input("Ime")
+        klas = st.text_input("Klas", value="8A")
+        if st.form_submit_button("Dobavi"):
+            name = name.strip()
+            if not name:
+                st.error("Vavedi ime.")
+            elif name in data["students"]:
+                st.error("Takav uchenik veche ima.")
+            else:
+                data["students"][name] = {"class": klas.strip() or "?", "grades": {}}
+                save(data)
+                st.success(f"{name} e dobaven.")
+                st.rerun()
 
-def show_schedule(data):
-    print("\n--- Programa ---")
-    for d in DAYS:
-        print(f"{d:12}: " + ", ".join(data["schedule"][d]))
+# --- Ocenki
+with tab_grades:
+    if not data["students"]:
+        st.info("Pyrvo dobavi uchenik.")
+    else:
+        with st.form("add_grade", clear_on_submit=True):
+            c1, c2, c3 = st.columns(3)
+            student = c1.selectbox("Uchenik", list(data["students"]))
+            subject = c2.selectbox("Predmet", data["subjects"])
+            grade = c3.number_input("Ocenka", min_value=2, max_value=6, value=6, step=1)
+            if st.form_submit_button("Zapishi ocenka"):
+                data["students"][student]["grades"].setdefault(subject, []).append(int(grade))
+                save(data)
+                st.success("Ocenkata e zapisana.")
+                st.rerun()
 
+        st.subheader("Vsichki ocenki")
+        for n, i in data["students"].items():
+            with st.expander(f"{n} (klas {i['class']}) - uspeh {average(i['grades']):.2f}"):
+                if i["grades"]:
+                    for s, v in i["grades"].items():
+                        st.write(f"**{s}:** {', '.join(map(str, v))}")
+                else:
+                    st.write("Oshte nyama ocenki.")
 
-def main():
-    data = load()
-    actions = {
-        "1": ("Dobavi uchenik", add_student),
-        "2": ("Dobavi ocenka", add_grade),
-        "3": ("Spisak ucheniczi", list_students),
-        "4": ("Programa", show_schedule),
-        "5": ("Chatbot", chatbot),
-    }
-    while True:
-        print("\n===== UCHILISHTE =====")
-        for k, (label, _) in actions.items():
-            print(f"{k}. {label}")
-        print("0. Izhod")
-        choice = input("Izbor: ").strip()
-        if choice == "0":
-            save(data)
-            print("Dovizhdane!")
-            break
-        if choice in actions:
-            actions[choice][1](data)
-        else:
-            print("Nevaliden izbor.")
-
-
-if __name__ == "__main__":
-    main()
+# --- Programa
+with tab_schedule:
+    cols = st.columns(5)
+    for col, d in zip(cols, DAYS):
+        with col:
+            st.markdown(f"**{d.capitalize()}**")
+            for n, subj in enumerate(data["schedule"][d], 1):
+                st.write(f"{n}. {subj}")
+    st.subheader("Uchiteli")
+    st.dataframe(
+        [{"Predmet": s, "Uchitel": u} for s, u in data["teachers"].items()],
+        use_container_width=True,
+    )

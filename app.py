@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Дневник – електронен училищен дневник</title>
+<title>Дневник електронен училищен дневник</title>
 <style>
 :root{--bg:#f2f5f9;--card:#fff;--ink:#16253b;--mute:#62708a;--line:#dde4ee;--acc:#0e7a6b;--acc2:#e8f4f1;--warn:#c2410c;--r:10px}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1824;--card:#172334;--ink:#e6edf7;--mute:#93a2bb;--line:#26364d;--acc:#34c3ad;--acc2:#12312f;--warn:#fb923c}}
